@@ -1,0 +1,488 @@
+<!DOCTYPE html>
+<html lang="id" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Crypto Slippage Calculator</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <style>
+    :root {
+      --bg-void: #04070a;
+      --bg-panel: rgba(8, 14, 20, 0.9);
+      --bg-input: rgba(4, 9, 14, 0.94);
+      --neon-green: #00ff88;
+      --neon-cyan: #00e5ff;
+      --neon-pink: #ff2a6d;
+      --neon-amber: #ffbe0b;
+      --border-dim: rgba(0, 255, 136, 0.28);
+      --border-cyan: rgba(0, 229, 255, 0.32);
+      --text-main: #e6fff2;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background-color: var(--bg-void);
+      color: var(--text-main);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    #matrixCanvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 0;
+      opacity: 0.2;
+      pointer-events: none;
+    }
+
+    .cyber-grid {
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+      pointer-events: none;
+      background-image:
+        radial-gradient(circle at 50% 20%, rgba(0, 255, 136, 0.14), transparent 48%),
+        radial-gradient(circle at 50% 85%, rgba(0, 229, 255, 0.12), transparent 50%),
+        linear-gradient(rgba(0, 255, 136, 0.035) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(0, 255, 136, 0.035) 1px, transparent 1px);
+      background-size: 100% 100%, 100% 100%, 38px 38px, 38px 38px;
+    }
+
+    .scanlines {
+      position: fixed;
+      inset: 0;
+      z-index: 2;
+      pointer-events: none;
+      background: repeating-linear-gradient(
+        to bottom,
+        transparent 0px,
+        transparent 3px,
+        rgba(0, 0, 0, 0.2) 4px
+      );
+      opacity: 0.4;
+    }
+
+    .corner {
+      position: absolute;
+      width: 14px;
+      height: 14px;
+      border-color: var(--neon-green);
+      pointer-events: none;
+      transition: border-color 0.25s ease;
+    }
+    .corner-tl { top: -1px; left: -1px; border-top: 2px solid; border-left: 2px solid; }
+    .corner-tr { top: -1px; right: -1px; border-top: 2px solid; border-right: 2px solid; }
+    .corner-bl { bottom: -1px; left: -1px; border-bottom: 2px solid; border-left: 2px solid; }
+    .corner-br { bottom: -1px; right: -1px; border-bottom: 2px solid; border-right: 2px solid; }
+
+    .terminal-card {
+      background: var(--bg-panel);
+      border: 1px solid var(--border-dim);
+      box-shadow:
+        0 0 0 1px rgba(0, 255, 136, 0.08) inset,
+        0 0 32px rgba(0, 255, 136, 0.14),
+        0 20px 55px rgba(0, 0, 0, 0.78);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+    }
+
+    .neon-text-green {
+      color: var(--neon-green);
+      text-shadow: 0 0 8px rgba(0, 255, 136, 0.65), 0 0 20px rgba(0, 255, 136, 0.3);
+    }
+    .neon-text-cyan {
+      color: var(--neon-cyan);
+      text-shadow: 0 0 8px rgba(0, 229, 255, 0.65), 0 0 20px rgba(0, 229, 255, 0.3);
+    }
+    .neon-text-pink {
+      color: var(--neon-pink);
+      text-shadow: 0 0 8px rgba(255, 42, 109, 0.7), 0 0 22px rgba(255, 42, 109, 0.35);
+    }
+    .neon-text-amber {
+      color: var(--neon-amber);
+      text-shadow: 0 0 8px rgba(255, 190, 11, 0.65), 0 0 20px rgba(255, 190, 11, 0.3);
+    }
+
+    .hacker-input {
+      background: var(--bg-input);
+      border: 1px solid rgba(0, 255, 136, 0.28);
+      color: #f0fff8;
+      transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+    .hacker-input::placeholder {
+      color: #466659;
+    }
+    .hacker-input:focus {
+      outline: none;
+      border-color: var(--neon-cyan);
+      box-shadow: 0 0 0 2px rgba(0, 229, 255, 0.16), 0 0 16px rgba(0, 229, 255, 0.25);
+    }
+
+    input[type="number"]::-webkit-inner-spin-button,
+    input[type="number"]::-webkit-outer-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+    input[type="number"] {
+      -moz-appearance: textfield;
+    }
+
+    .btn-calculate {
+      position: relative;
+      overflow: hidden;
+      background: #00b35f;
+      border: 1px solid #00ff88;
+      color: #02140b;
+      font-weight: 800;
+      letter-spacing: 0.1em;
+      box-shadow: 0 0 18px rgba(0, 179, 95, 0.45);
+      transition: transform 0.12s ease, box-shadow 0.2s ease, background-color 0.2s ease;
+    }
+    .btn-calculate:hover {
+      background: #00cc6d;
+      box-shadow: 0 0 24px rgba(0, 255, 136, 0.55);
+      transform: translateY(-1px);
+    }
+    .btn-calculate:active {
+      transform: translateY(1px) scale(0.99);
+    }
+
+    .result-box {
+      background: rgba(3, 12, 18, 0.92);
+      border: 1px solid var(--border-cyan);
+      box-shadow: 0 0 18px rgba(0, 229, 255, 0.1) inset;
+      transition: border-color 0.25s ease, box-shadow 0.25s ease;
+    }
+    .result-box.state-loss {
+      border-color: rgba(255, 42, 109, 0.55);
+      box-shadow: 0 0 22px rgba(255, 42, 109, 0.15) inset, 0 0 14px rgba(255, 42, 109, 0.16);
+    }
+    .result-box.state-gain {
+      border-color: rgba(0, 255, 136, 0.55);
+      box-shadow: 0 0 22px rgba(0, 255, 136, 0.14) inset, 0 0 14px rgba(0, 255, 136, 0.16);
+    }
+    .result-box.state-warn {
+      border-color: rgba(255, 190, 11, 0.55);
+      box-shadow: 0 0 22px rgba(255, 190, 11, 0.12) inset, 0 0 14px rgba(255, 190, 11, 0.16);
+    }
+
+    .pulse-result {
+      animation: pulseGlow 0.35s ease-out;
+    }
+    @keyframes pulseGlow {
+      0% { transform: scale(0.985); filter: brightness(1.3); }
+      100% { transform: scale(1); filter: brightness(1); }
+    }
+  </style>
+</head>
+<body class="antialiased selection:bg-[#00ff88]/30 selection:text-[#00ff88]">
+  <canvas id="matrixCanvas" aria-hidden="true"></canvas>
+  <div class="cyber-grid" aria-hidden="true"></div>
+  <div class="scanlines" aria-hidden="true"></div>
+
+  <main class="relative z-10 flex min-h-screen w-full flex-col items-center justify-center px-3 py-3">
+    <div class="mb-2 flex w-full max-w-[340px] items-center justify-end">
+      <button
+        id="toggleMatrixBtn"
+        type="button"
+        class="rounded border border-[#00ff88]/35 bg-[#07110d]/85 px-2.5 py-1 text-[10px] font-bold tracking-widest text-[#00ff88] transition hover:border-[#00ff88] hover:bg-[#00ff88]/15"
+        title="Nyala/matikan animasi tulisan bergerak"
+      >
+        FX: ON
+      </button>
+    </div>
+
+    <section class="terminal-card w-full max-w-[340px] rounded-xl p-4 sm:p-5">
+      <div class="corner corner-tl"></div>
+      <div class="corner corner-tr"></div>
+      <div class="corner corner-bl"></div>
+      <div class="corner corner-br"></div>
+      <form id="slippageForm" novalidate class="space-y-2.5">
+        <div>
+          <label for="expectedPrice" class="mb-1 block text-xs font-bold tracking-wide text-[#b6f5d8]">
+            Expected Price ($)
+          </label>
+          <input
+            id="expectedPrice"
+            type="number"
+            step="any"
+            min="0"
+            inputmode="decimal"
+            placeholder="Enter expected price"
+            class="hacker-input w-full rounded-lg px-3 py-2 text-xs sm:text-sm"
+          />
+        </div>
+
+        <div>
+          <label for="executedPrice" class="mb-1 block text-xs font-bold tracking-wide text-[#b6f5d8]">
+            Executed Price ($)
+          </label>
+          <input
+            id="executedPrice"
+            type="number"
+            step="any"
+            min="0"
+            inputmode="decimal"
+            placeholder="Enter executed price"
+            class="hacker-input w-full rounded-lg px-3 py-2 text-xs sm:text-sm"
+          />
+        </div>
+
+        <div>
+          <label for="tradeValue" class="mb-1 block text-xs font-bold tracking-wide text-[#b6f5d8]">
+            Trade Value ($)
+          </label>
+          <input
+            id="tradeValue"
+            type="number"
+            step="any"
+            min="0"
+            inputmode="decimal"
+            placeholder="Enter trade value in dollars"
+            class="hacker-input w-full rounded-lg px-3 py-2 text-xs sm:text-sm"
+          />
+        </div>
+
+        <div
+          id="errorBox"
+          role="alert"
+          class="hidden rounded-lg border border-[#ff2a6d]/55 bg-[#ff2a6d]/10 px-3.5 py-2.5 text-xs text-[#ff7aa2]"
+        ></div>
+
+        <div class="mt-1 flex gap-2">
+          <button
+            id="calcBtn"
+            type="submit"
+            class="btn-calculate flex-1 rounded-lg px-3 py-2.5 text-xs uppercase"
+          >
+            CALCULATE SLIPPAGE
+          </button>
+          <button
+            id="resetBtn"
+            type="button"
+            class="rounded-lg border border-[#00ff88]/30 bg-[#050c12] px-3.5 py-2.5 text-xs font-bold uppercase tracking-wider text-[#7fa696] transition hover:border-[#ff2a6d]/70 hover:text-[#ff7aa2]"
+          >
+            RESET
+          </button>
+        </div>
+      </form>
+
+      <div class="mt-4 space-y-2.5 text-center">
+        <div>
+          <p class="mb-1 text-xs font-bold tracking-wide text-[#b6f5d8]">
+            Slippage Percentage:
+          </p>
+          <div id="pctBox" class="result-box flex items-center justify-center rounded-lg px-3 py-2.5">
+            <span id="slippagePctOut" class="neon-text-cyan text-xl font-extrabold tracking-wider sm:text-2xl">
+              – %
+            </span>
+          </div>
+        </div>
+
+        <div>
+          <p class="mb-1 text-xs font-bold tracking-wide text-[#b6f5d8]">
+            Total Slippage Cost:
+          </p>
+          <div id="costBox" class="result-box flex items-center justify-center rounded-lg px-3 py-2.5">
+            <span id="slippageCostOut" class="neon-text-cyan text-xl font-extrabold tracking-wider sm:text-2xl">
+              $ –
+            </span>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      const form = document.getElementById('slippageForm');
+      const expectedInput = document.getElementById('expectedPrice');
+      const executedInput = document.getElementById('executedPrice');
+      const tradeValueInput = document.getElementById('tradeValue');
+      const errorBox = document.getElementById('errorBox');
+      const pctBox = document.getElementById('pctBox');
+      const costBox = document.getElementById('costBox');
+      const resetBtn = document.getElementById('resetBtn');
+      const slippagePctOut = document.getElementById('slippagePctOut');
+      const slippageCostOut = document.getElementById('slippageCostOut');
+
+      function formatUSD(val) {
+        const absVal = Math.abs(val);
+        let decimals = 2;
+        if (absVal > 0 && absVal < 0.01) decimals = 6;
+        else if (absVal > 0 && absVal < 1) decimals = 4;
+
+        const formatted = absVal.toLocaleString('en-US', {
+          minimumFractionDigits: decimals,
+          maximumFractionDigits: decimals
+        });
+
+        if (val > 0) return '$ ' + formatted;
+        if (val < 0) return '-$ ' + formatted;
+        return '$ ' + formatted;
+      }
+
+      function formatPct(val) {
+        const absVal = Math.abs(val);
+        const decimals = absVal > 0 && absVal < 0.01 ? 4 : 2;
+        const sign = val < 0 ? '-' : '';
+        return sign + absVal.toFixed(decimals) + ' %';
+      }
+
+      function triggerPulse(el) {
+        el.classList.remove('pulse-result');
+        void el.offsetWidth;
+        el.classList.add('pulse-result');
+      }
+
+      function showError(msg) {
+        errorBox.textContent = '> ' + msg;
+        errorBox.classList.remove('hidden');
+      }
+
+      function clearError() {
+        errorBox.textContent = '';
+        errorBox.classList.add('hidden');
+      }
+
+      resetBtn.addEventListener('click', function () {
+        clearError();
+        expectedInput.value = '';
+        executedInput.value = '';
+        tradeValueInput.value = '';
+        slippagePctOut.textContent = '– %';
+        slippagePctOut.className = 'neon-text-cyan text-xl font-extrabold tracking-wider sm:text-2xl';
+        slippageCostOut.textContent = '$ –';
+        slippageCostOut.className = 'neon-text-cyan text-xl font-extrabold tracking-wider sm:text-2xl';
+        pctBox.className = 'result-box flex items-center justify-center rounded-lg px-3 py-2.5';
+        costBox.className = 'result-box flex items-center justify-center rounded-lg px-3 py-2.5';
+        expectedInput.focus();
+      });
+
+      form.addEventListener('submit', function (e) {
+        e.preventDefault();
+        clearError();
+
+        const expected = parseFloat(expectedInput.value);
+        const executed = parseFloat(executedInput.value);
+        const tradeValue = parseFloat(tradeValueInput.value);
+
+        if (isNaN(expected) || expected <= 0) {
+          showError('Expected Price ($) harus angka lebih dari 0.');
+          expectedInput.focus();
+          return;
+        }
+        if (isNaN(executed) || executed <= 0) {
+          showError('Executed Price ($) harus angka lebih dari 0.');
+          executedInput.focus();
+          return;
+        }
+        if (isNaN(tradeValue) || tradeValue <= 0) {
+          showError('Trade Value ($) harus angka lebih dari 0.');
+          tradeValueInput.focus();
+          return;
+        }
+
+        const slippagePct = ((executed - expected) / expected) * 100;
+        const slippageCost = (slippagePct / 100) * tradeValue;
+
+        let boxState = '';
+        let textClass = 'neon-text-cyan';
+
+        if (slippagePct < -0.0001) {
+          boxState = 'state-gain';
+          textClass = 'neon-text-green';
+        } else if (Math.abs(slippagePct) <= 0.0001) {
+          boxState = '';
+          textClass = 'neon-text-cyan';
+        } else if (slippagePct <= 0.5) {
+          boxState = 'state-gain';
+          textClass = 'neon-text-green';
+        } else if (slippagePct <= 1.5) {
+          boxState = 'state-warn';
+          textClass = 'neon-text-amber';
+        } else {
+          boxState = 'state-loss';
+          textClass = 'neon-text-pink';
+        }
+
+        slippagePctOut.textContent = formatPct(slippagePct);
+        slippagePctOut.className = textClass + ' text-xl font-extrabold tracking-wider sm:text-2xl';
+
+        slippageCostOut.textContent = formatUSD(slippageCost);
+        slippageCostOut.className = textClass + ' text-xl font-extrabold tracking-wider sm:text-2xl';
+
+        pctBox.className = 'result-box ' + boxState + ' flex items-center justify-center rounded-lg px-3 py-2.5';
+        costBox.className = 'result-box ' + boxState + ' flex items-center justify-center rounded-lg px-3 py-2.5';
+
+        triggerPulse(pctBox);
+        triggerPulse(costBox);
+      });
+
+      // Subtle Matrix Rain Background with ON/OFF toggle
+      const canvas = document.getElementById('matrixCanvas');
+      const toggleMatrixBtn = document.getElementById('toggleMatrixBtn');
+      const ctx = canvas.getContext('2d');
+      const chars = '01ABCDEF$%#<>/*+=';
+      const fontSize = 14;
+      let drops = [];
+      let matrixTimer = null;
+      let matrixEnabled = true;
+
+      function resizeCanvas() {
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+        const columns = Math.floor(canvas.width / fontSize);
+        drops = Array(columns).fill(1).map(() => Math.floor(Math.random() * (canvas.height / fontSize)));
+      }
+
+      function drawMatrix() {
+        if (!matrixEnabled) return;
+        ctx.fillStyle = 'rgba(4, 7, 10, 0.08)';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.fillStyle = '#00ff88';
+        ctx.font = fontSize + 'px monospace';
+
+        for (let i = 0; i < drops.length; i++) {
+          const text = chars.charAt(Math.floor(Math.random() * chars.length));
+          ctx.fillText(text, i * fontSize, drops[i] * fontSize);
+          if (drops[i] * fontSize > canvas.height && Math.random() > 0.975) {
+            drops[i] = 0;
+          }
+          drops[i]++;
+        }
+      }
+
+      function startMatrix() {
+        if (matrixTimer) clearInterval(matrixTimer);
+        matrixTimer = setInterval(drawMatrix, 65);
+      }
+
+      toggleMatrixBtn.addEventListener('click', function () {
+        matrixEnabled = !matrixEnabled;
+        toggleMatrixBtn.textContent = matrixEnabled ? 'FX: ON' : 'FX: OFF';
+        if (matrixEnabled) {
+          canvas.style.opacity = '0.2';
+          startMatrix();
+        } else {
+          if (matrixTimer) clearInterval(matrixTimer);
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
+          canvas.style.opacity = '0';
+        }
+      });
+
+      resizeCanvas();
+      startMatrix();
+      window.addEventListener('resize', resizeCanvas);
+    })();
+  </script>
+</body>
+</html>
